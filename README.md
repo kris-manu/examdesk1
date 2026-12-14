@@ -23,6 +23,16 @@ React + TypeScript + Tailwind + Supabase frontend, plus a Python FastAPI documen
    ```
    A profile row is created by the signup trigger.
 
+### Student progress dashboard migration
+If you already created the database before adding student profiles, run this migration once in the Supabase SQL editor. It allows a learning session over the complete question bank to be saved without a single paper ID and stores a display title for the history.
+
+```sql
+alter table public.student_attempts alter column paper_id drop not null;
+alter table public.student_attempts add column if not exists paper_title text;
+```
+
+Each signed-in student can open **My profile** from the top bar. The dashboard reads only that student's own `student_attempts` records and summarizes learning mode and mock tests separately (attempted, correct, wrong, unanswered, score and session history).
+
 ## 2. Frontend
 ```bash
 npm install
@@ -49,3 +59,23 @@ The service extracts text from selectable PDFs with PyMuPDF. Pages with little t
 - Add malware scanning, file size/page limits, audit logs and backups.
 - Use a structured LLM parser behind the ingestion API for difficult paper formats; keep human review mandatory.
 - Configure exam policies (duration, marks, negative marks) per paper.
+
+## Student experience updates
+
+- **Light / dark theme:** the theme toggle is available in the workspace, question session and results views. The preference is saved in browser local storage.
+- **Learning mode:** answers are checked immediately. The selected answer is locked for that question, and the student sees correct/incorrect feedback plus the explanation before moving on.
+- **Model exam:** students complete the paper without answer hints. The exam timer runs for the configured duration, and answers are evaluated when the paper is submitted or time expires.
+- **Detailed results:** the summary includes score, correct, wrong, unanswered, accuracy, attempted count and total marks. The review lists the student's answer, correct answer and explanation for every question.
+
+## Student navigation and separate admin access
+
+The student-facing workspace has exactly four primary sections:
+
+1. **Question papers** — browse published papers; each paper offers Learning mode and Mock test.
+2. **Question bank** — browse the combined set of questions extracted from all published papers and start a mixed learning session.
+3. **Learning mode** — practise a selected paper or the complete question bank with immediate feedback and explanations.
+4. **Mock test** — select a complete paper and attempt it under timed exam conditions; results are shown at the end.
+
+The administrator interface is separate at `/admin`. Sign in there using a Supabase Auth account whose `profiles.role` is `admin`. Student navigation does not include upload or review controls. Create/promote the administrator account using the SQL command in the Supabase setup section above.
+
+For local development, Vite's SPA fallback supports `/admin`. For deployment, configure the hosting provider to rewrite application routes to `index.html` so direct visits to `/admin` load the app.

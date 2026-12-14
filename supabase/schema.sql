@@ -51,7 +51,8 @@ create table if not exists public.question_options (
 create table if not exists public.student_attempts (
  id uuid primary key default gen_random_uuid(),
  user_id uuid not null references auth.users(id),
- paper_id uuid not null references public.question_papers(id),
+ paper_id uuid references public.question_papers(id),
+ paper_title text,
  mode text not null check(mode in ('practice','exam')),
  score numeric(10,2) not null default 0,
  correct_count int not null default 0,
@@ -100,3 +101,7 @@ values('exam-files','exam-files',false,52428800,array['application/pdf','image/p
 on conflict(id) do nothing;
 create policy "admin upload exam files" on storage.objects for insert to authenticated with check(bucket_id='exam-files' and public.is_admin());
 create policy "admin read exam files" on storage.objects for select to authenticated using(bucket_id='exam-files' and public.is_admin());
+
+-- Allow complete-question-bank learning sessions (not tied to one paper).
+alter table public.student_attempts alter column paper_id drop not null;
+alter table public.student_attempts add column if not exists paper_title text;

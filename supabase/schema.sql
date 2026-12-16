@@ -4,8 +4,14 @@ create table if not exists public.profiles (
  id uuid primary key references auth.users(id) on delete cascade,
  full_name text,
  role text not null default 'student' check (role in ('admin','student')),
+ target_exam text,
+ target_exam_date date,
+ preparation_level text check (preparation_level in ('beginner','developing','ready')),
  created_at timestamptz not null default now()
 );
+alter table public.profiles add column if not exists target_exam text;
+alter table public.profiles add column if not exists target_exam_date date;
+alter table public.profiles add column if not exists preparation_level text;
 create or replace function public.handle_new_user() returns trigger language plpgsql security definer set search_path=public as $$
 begin insert into public.profiles(id,full_name) values(new.id,coalesce(new.raw_user_meta_data->>'full_name','')) on conflict(id) do nothing; return new; end; $$;
 drop trigger if exists on_auth_user_created on auth.users;
@@ -82,24 +88,39 @@ alter table public.student_answers enable row level security;
 create or replace function public.is_admin() returns boolean language sql stable security definer set search_path=public as $$
  select exists(select 1 from public.profiles where id=auth.uid() and role='admin');
 $$;
+drop policy if exists "profiles read self or admin" on public.profiles;
 create policy "profiles read self or admin" on public.profiles for select using(id=auth.uid() or public.is_admin());
+drop policy if exists "profiles update self" on public.profiles;
 create policy "profiles update self" on public.profiles for update using(id=auth.uid()) with check(id=auth.uid());
+drop policy if exists "published papers readable" on public.question_papers;
 create policy "published papers readable" on public.question_papers for select using(status='published' or public.is_admin());
+drop policy if exists "admin manage papers" on public.question_papers;
 create policy "admin manage papers" on public.question_papers for all using(public.is_admin()) with check(public.is_admin());
+drop policy if exists "published questions readable" on public.questions;
 create policy "published questions readable" on public.questions for select using(public.is_admin() or exists(select 1 from public.question_papers p where p.id=paper_id and p.status='published'));
+drop policy if exists "admin manage questions" on public.questions;
 create policy "admin manage questions" on public.questions for all using(public.is_admin()) with check(public.is_admin());
+drop policy if exists "published options readable" on public.question_options;
 create policy "published options readable" on public.question_options for select using(public.is_admin() or exists(select 1 from public.questions q join public.question_papers p on p.id=q.paper_id where q.id=question_id and p.status='published'));
+drop policy if exists "admin manage options" on public.question_options;
 create policy "admin manage options" on public.question_options for all using(public.is_admin()) with check(public.is_admin());
+drop policy if exists "attempts own read" on public.student_attempts;
 create policy "attempts own read" on public.student_attempts for select using(user_id=auth.uid() or public.is_admin());
+drop policy if exists "attempts own insert" on public.student_attempts;
 create policy "attempts own insert" on public.student_attempts for insert with check(user_id=auth.uid());
+drop policy if exists "attempts own update" on public.student_attempts;
 create policy "attempts own update" on public.student_attempts for update using(user_id=auth.uid()) with check(user_id=auth.uid());
+drop policy if exists "answers own read" on public.student_answers;
 create policy "answers own read" on public.student_answers for select using(exists(select 1 from public.student_attempts a where a.id=attempt_id and (a.user_id=auth.uid() or public.is_admin())));
+drop policy if exists "answers own insert" on public.student_answers;
 create policy "answers own insert" on public.student_answers for insert with check(exists(select 1 from public.student_attempts a where a.id=attempt_id and a.user_id=auth.uid()));
 
 insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types)
 values('exam-files','exam-files',false,52428800,array['application/pdf','image/png','image/jpeg','image/webp'])
 on conflict(id) do nothing;
+drop policy if exists "admin upload exam files" on storage.objects;
 create policy "admin upload exam files" on storage.objects for insert to authenticated with check(bucket_id='exam-files' and public.is_admin());
+drop policy if exists "admin read exam files" on storage.objects;
 create policy "admin read exam files" on storage.objects for select to authenticated using(bucket_id='exam-files' and public.is_admin());
 
 -- Allow complete-question-bank learning sessions (not tied to one paper).
